@@ -1,0 +1,12 @@
+.local/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+.DS_Store
