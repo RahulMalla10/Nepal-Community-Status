@@ -119,6 +119,7 @@ jobs:
       - name: Scan backend image
         uses: aquasecurity/trivy-action@v0.33.1
         with:
+          version: v0.77.0
           image-ref: ${{ steps.image-names.outputs.backend }}:${{ env.IMMUTABLE_TAG }}
           format: table
           exit-code: "1"
@@ -127,6 +128,7 @@ jobs:
       - name: Scan frontend image
         uses: aquasecurity/trivy-action@v0.33.1
         with:
+          version: v0.77.0
           image-ref: ${{ steps.image-names.outputs.frontend }}:${{ env.IMMUTABLE_TAG }}
           format: table
           exit-code: "1"
