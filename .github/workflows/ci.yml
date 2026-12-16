@@ -87,18 +87,23 @@ jobs:
       contents: read
       packages: write
     env:
-      BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}/backend
-      FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}/frontend
       IMMUTABLE_TAG: sha-${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
+      - name: Set lowercase image names
+        id: image-names
+        shell: bash
+        run: |
+          repository="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          echo "backend=ghcr.io/${repository}/backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=ghcr.io/${repository}/frontend" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - name: Build backend image
         uses: docker/build-push-action@v6
         with:
           context: ./backend
           load: true
-          tags: ${{ env.BACKEND_IMAGE }}:${{ env.IMMUTABLE_TAG }}
+          tags: ${{ steps.image-names.outputs.backend }}:${{ env.IMMUTABLE_TAG }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Build frontend image
@@ -108,13 +113,13 @@ jobs:
           build-args: |
             VITE_API_URL=/api/v1
           load: true
-          tags: ${{ env.FRONTEND_IMAGE }}:${{ env.IMMUTABLE_TAG }}
+          tags: ${{ steps.image-names.outputs.frontend }}:${{ env.IMMUTABLE_TAG }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Scan backend image
         uses: aquasecurity/trivy-action@v0.33.1
         with:
-          image-ref: ${{ env.BACKEND_IMAGE }}:${{ env.IMMUTABLE_TAG }}
+          image-ref: ${{ steps.image-names.outputs.backend }}:${{ env.IMMUTABLE_TAG }}
           format: table
           exit-code: "1"
           ignore-unfixed: true
@@ -122,7 +127,7 @@ jobs:
       - name: Scan frontend image
         uses: aquasecurity/trivy-action@v0.33.1
         with:
-          image-ref: ${{ env.FRONTEND_IMAGE }}:${{ env.IMMUTABLE_TAG }}
+          image-ref: ${{ steps.image-names.outputs.frontend }}:${{ env.IMMUTABLE_TAG }}
           format: table
           exit-code: "1"
           ignore-unfixed: true
@@ -136,7 +141,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish immutable backend tag
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: docker push "${BACKEND_IMAGE}:${IMMUTABLE_TAG}"
+        run: docker push "${{ steps.image-names.outputs.backend }}:${{ env.IMMUTABLE_TAG }}"
       - name: Publish immutable frontend tag
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: docker push "${FRONTEND_IMAGE}:${IMMUTABLE_TAG}"
+        run: docker push "${{ steps.image-names.outputs.frontend }}:${{ env.IMMUTABLE_TAG }}"
