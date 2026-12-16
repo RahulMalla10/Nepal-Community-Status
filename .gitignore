@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.compose.example
 *.pem
 *.key
 *.p12
@@ -10,3 +11,10 @@
 *.tfstate.*
 crash.log
 .DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+/backups/
+/backend/media/
