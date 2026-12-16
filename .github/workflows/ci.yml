@@ -120,6 +120,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.33.1
         with:
           version: v0.77.0
+          trivyignores: backend/.trivyignore
           image-ref: ${{ steps.image-names.outputs.backend }}:${{ env.IMMUTABLE_TAG }}
           format: table
           exit-code: "1"

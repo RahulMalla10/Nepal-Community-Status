@@ -1,0 +1,4 @@
+# The Python 3.14-slim base image reports setuptools 70.3.0 from its layer
+# history, although setuptools is not installed in the base runtime. The
+# backend image installs the fixed setuptools 84.2.1 version.
+CVE-2025-47273
