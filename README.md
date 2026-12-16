@@ -13,14 +13,19 @@ community-report label.
 This is a community information project, not an emergency-response service or
 an official government platform.
 
-## What it includes
+## Features
 
-- An interactive incident map and location search for Nepal
-- Incident reports with GPS/map pins and photo or video uploads
-- Email verification for accounts
-- An admin dashboard for report review, status updates, and audit history
-- A two-report daily limit per reporter
-- Docker Compose development and production-like preview setups
+- Register and sign in with email verification; securely hashed passwords and
+  JWT-based sessions
+- Report local infrastructure incidents with GPS/map locations, Nepal
+  district/municipality/ward selection, and photo or video attachments
+- Explore reports on an interactive map, search by district or ward, and view
+  report details
+- See community reports alongside verified and resolved incidents
+- Admin dashboard for reviewing reports, changing status, and viewing audit
+  history; verified accounts can be promoted to admin
+- Two-report daily limit per reporter
+- Docker Compose development setup and an Nginx production-like preview
 
 ## Run locally with Docker Compose
 
@@ -170,10 +175,14 @@ curl --fail http://127.0.0.1:8080/api/v1/ready
 
 ## Tech stack
 
-- **Frontend:** React, TypeScript, Vite, MapLibre
-- **API:** FastAPI and SQLAlchemy
-- **Database:** PostgreSQL with Alembic migrations
-- **Local orchestration:** Docker Compose and Nginx
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL,
+  React Router, TanStack Query, React Hook Form, and Zod
+- **Backend:** Python 3.14, FastAPI, SQLAlchemy, Pydantic Settings, PyJWT,
+  Argon2, and SlowAPI
+- **Database:** PostgreSQL 17, psycopg, and Alembic migrations
+- **Infrastructure:** Docker, Docker Compose, Nginx, and GitHub Actions
+- **Checks:** pytest and Ruff for the backend; TypeScript, ESLint, and Prettier
+  for the frontend; Trivy scans container images
 
 ## Data and account safety
 
