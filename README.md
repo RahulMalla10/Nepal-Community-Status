@@ -36,17 +36,26 @@ cd Nepal-Community-Status
 
 ### 2. Create local configuration
 
-Run these commands from the project root:
+From the project root, copy the example files.
 
-```bash
+**macOS / Linux**
+
+```sh
 cp .env.compose.example .env.compose
 cp .env.example backend/.env
+```
+
+**Windows PowerShell**
+
+```powershell
+Copy-Item .env.compose.example .env.compose
+Copy-Item .env.example backend/.env
 ```
 
 Open `.env.compose` and replace the example PostgreSQL password and JWT secret
 with fresh random values. You can generate them with:
 
-```bash
+```sh
 openssl rand -hex 32
 ```
 
@@ -56,38 +65,52 @@ set your SMTP host, port, username/password (if required), and sender address
 there. Add the email you plan to use for the first admin as
 `INITIAL_ADMIN_EMAIL=you@example.com`.
 
+On Windows PowerShell, generate a URL-safe hex secret with:
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+[BitConverter]::ToString($bytes).Replace('-', '').ToLower()
+$rng.Dispose()
+```
+
 The `.env` files contain local configuration and are ignored by Git. Never
 commit them or share their contents.
 
-### 3. Start the app
+### 3. Start the app (macOS, Linux, or Windows)
 
-From the project root:
+Install and start Docker Desktop (or Docker Engine with Compose), then run this
+from the project root in Terminal, a Linux shell, or PowerShell:
 
 ```bash
-docker compose --env-file .env.compose \
-  -f compose.yaml -f compose.dev.yaml up --build
+docker compose --env-file .env.compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
-The first run builds the containers and can take a little while. When they are
-ready:
+This starts the PostgreSQL database, backend API, and frontend. The backend
+runs migrations automatically. When ready:
 
 - Frontend: <http://127.0.0.1:5173>
 - API health: <http://127.0.0.1:8000/api/v1/health>
 - API readiness (including database): <http://127.0.0.1:8000/api/v1/ready>
 - API docs: <http://127.0.0.1:8000/docs>
 
-The backend applies database migrations during startup. Stop the foreground
-Compose stack with `Ctrl+C`. To start it in the background, add `-d` to the
-`up` command; then stop it with:
+View service status or follow backend, frontend, and database logs in another
+terminal:
 
 ```bash
-docker compose --env-file .env.compose \
-  -f compose.yaml -f compose.dev.yaml down
+docker compose --env-file .env.compose -f compose.yaml -f compose.dev.yaml ps
+docker compose --env-file .env.compose -f compose.yaml -f compose.dev.yaml logs -f postgres backend frontend
 ```
 
-Stopping the stack this way preserves the PostgreSQL database and uploaded
-media. Avoid `docker compose down -v` unless you intend to permanently delete
-those volumes.
+Stop the foreground stack with `Ctrl+C`, or stop a background stack with:
+
+```bash
+docker compose --env-file .env.compose -f compose.yaml -f compose.dev.yaml down
+```
+
+Stopping the stack preserves the database and uploaded media. Avoid
+`docker compose down -v` unless you intend to permanently delete those volumes.
 
 ## Create the first admin account
 
