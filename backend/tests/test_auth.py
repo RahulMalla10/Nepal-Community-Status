@@ -5,12 +5,14 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as SQLAlchemySession
 
 from app.core.security import hash_password
+from app.core.config import settings
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.anonymous_reporter import AnonymousReporter
 from app.models.admin_audit_log import AdminAuditLog
 from app.models.email_verification import EmailVerification
 from app.models.incident import Incident
@@ -100,6 +102,179 @@ def test_register_login_me_and_logout(monkeypatch) -> None:
         if user is not None:
             db.delete(user)
             db.commit()
+
+
+def test_bearer_token_auth_and_cookie_login() -> None:
+    email = f"bearer-auth-{uuid4()}@example.com"
+    password = "A-secure-test-password1"
+    with SessionLocal() as db:
+        user = User(
+            email=email,
+            password_hash=hash_password(password),
+            display_name="Bearer Auth Test",
+            role="user",
+            email_verified=True,
+        )
+        db.add(user)
+        db.commit()
+
+    try:
+        token_response = client.post(
+            "/api/v1/auth/token",
+            json={"email": email, "password": password},
+        )
+        assert token_response.status_code == 200
+        assert "set-cookie" not in token_response.headers
+        token_body = token_response.json()
+        assert token_body["token_type"] == "bearer"
+        assert token_body["expires_in"] > 0
+        assert token_body["user"]["email"] == email
+
+        bearer_me = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token_body['access_token']}"},
+        )
+        assert bearer_me.status_code == 200
+        assert bearer_me.json()["email"] == email
+
+        cookie_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert cookie_login.status_code == 200
+        assert "access_token=" in cookie_login.headers["set-cookie"]
+
+        invalid_bearer = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": "Bearer invalid"},
+        )
+        assert invalid_bearer.status_code == 401
+    finally:
+        with SessionLocal() as db:
+            user = db.scalar(select(User).where(User.email == email))
+            if user is not None:
+                db.delete(user)
+                db.commit()
+
+
+def test_token_email_verification_returns_bearer_without_cookie(monkeypatch) -> None:
+    email = f"bearer-verify-{uuid4()}@example.com"
+    password = "A-secure-test-password1"
+    sent_codes: list[str] = []
+    monkeypatch.setattr(
+        auth_module,
+        "send_otp_email",
+        lambda recipient, code, purpose: sent_codes.append(code),
+    )
+
+    registration = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": password,
+            "display_name": "Bearer Verify Test",
+        },
+    )
+    assert registration.status_code == 201
+
+    try:
+        verification = client.post(
+            "/api/v1/auth/token/verify-email",
+            json={"email": email, "code": sent_codes[-1]},
+        )
+        assert verification.status_code == 200
+        assert "set-cookie" not in verification.headers
+        token_body = verification.json()
+        assert token_body["user"]["email_verified"] is True
+
+        authenticated = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token_body['access_token']}"},
+        )
+        assert authenticated.status_code == 200
+    finally:
+        with SessionLocal() as db:
+            user = db.scalar(select(User).where(User.email == email))
+            if user is not None:
+                db.delete(user)
+                db.commit()
+
+
+def test_native_anonymous_reporter_token_is_scoped_and_not_cookie_auth(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "media_root", str(tmp_path))
+    token_response = client.post("/api/v1/auth/anonymous-token")
+    assert token_response.status_code == 201
+    assert "set-cookie" not in token_response.headers
+    reporter_token = token_response.json()["reporter_token"]
+    assert reporter_token
+
+    invalid_report = client.post(
+        "/api/v1/incidents",
+        headers={"X-Anonymous-Reporter-Token": "unknown-token"},
+        json={
+            "title": "Native report session validation",
+            "description": "A test report for native anonymous session validation.",
+            "category": "road",
+            "district": "Kaski",
+            "municipality": "Pokhara Metropolitan City",
+            "ward": 5,
+            "locality": "Test locality",
+        },
+    )
+    assert invalid_report.status_code == 401
+    assert "set-cookie" not in invalid_report.headers
+
+    report = client.post(
+        "/api/v1/incidents",
+        headers={"X-Anonymous-Reporter-Token": reporter_token},
+        json={
+            "title": "Native report session validation",
+            "description": "A test report for native anonymous session validation.",
+            "category": "road",
+            "district": "Kaski",
+            "municipality": "Pokhara Metropolitan City",
+            "ward": 5,
+            "locality": "Test locality",
+        },
+    )
+    assert report.status_code == 201
+    assert "set-cookie" not in report.headers
+
+    incident_id = report.json()["id"]
+    wrong_owner_upload = client.post(
+        f"/api/v1/incidents/{incident_id}/media",
+        headers={"X-Anonymous-Reporter-Token": "unknown-token"},
+        files={"files": ("report.jpg", b"test image bytes", "image/jpeg")},
+    )
+    assert wrong_owner_upload.status_code == 403
+
+    upload = client.post(
+        f"/api/v1/incidents/{incident_id}/media",
+        headers={"X-Anonymous-Reporter-Token": reporter_token},
+        files={"files": ("report.jpg", b"test image bytes", "image/jpeg")},
+    )
+    assert upload.status_code == 201
+    assert len(upload.json()["files"]) == 1
+
+    with SessionLocal() as db:
+        incident = db.get(Incident, incident_id)
+        assert incident is not None
+        reporter_id = incident.anonymous_reporter_id
+        assert reporter_id is not None
+        reporter = db.get(AnonymousReporter, reporter_id)
+        assert reporter is not None
+        assert reporter.token_hash != reporter_token
+        db.delete(incident)
+        db.execute(
+            delete(ReportQuota).where(
+                ReportQuota.reporter_key == f"anonymous:{reporter_id}",
+            )
+        )
+        db.delete(reporter)
+        db.commit()
 
 
 def test_register_rolls_back_when_verification_email_fails(monkeypatch) -> None:

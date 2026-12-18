@@ -25,7 +25,15 @@ an official government platform.
 - Admin dashboard for reviewing reports, changing status, and viewing audit
   history; verified accounts can be promoted to admin
 - Two-report daily limit per reporter
+- Separate Expo iOS and Android application in development under
+  [`mobile/`](./mobile/)
 - Docker Compose development setup and an Nginx production-like preview
+
+## Mobile app
+
+The native app is developed and released independently from the existing
+website. See the [mobile setup, current implementation, and API discovery
+notes](./mobile/README.md).
 
 ## Run locally with Docker Compose
 
@@ -177,6 +185,7 @@ curl --fail http://127.0.0.1:8080/api/v1/ready
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL,
   React Router, TanStack Query, React Hook Form, and Zod
+- **Mobile:** Expo, React Native, TypeScript, and Expo Router
 - **Backend:** Python 3.14, FastAPI, SQLAlchemy, Pydantic Settings, PyJWT,
   Argon2, and SlowAPI
 - **Database:** PostgreSQL 17, psycopg, and Alembic migrations

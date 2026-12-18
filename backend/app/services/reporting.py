@@ -38,16 +38,7 @@ def resolve_anonymous_reporter(
     db: Session,
     token: str | None,
 ) -> tuple[AnonymousReporter, str | None]:
-    token_hash = sha256(token.encode()).hexdigest() if token else None
-    reporter = (
-        db.scalar(
-            select(AnonymousReporter).where(
-                AnonymousReporter.token_hash == token_hash,
-            )
-        )
-        if token_hash
-        else None
-    )
+    reporter = find_anonymous_reporter(db, token)
     if reporter is not None:
         return reporter, None
 
@@ -58,14 +49,26 @@ def resolve_anonymous_reporter(
         .values(token_hash=replacement_hash)
         .on_conflict_do_nothing(index_elements=["token_hash"])
     )
-    reporter = db.scalar(
-        select(AnonymousReporter).where(
-            AnonymousReporter.token_hash == replacement_hash,
-        )
-    )
+    reporter = find_anonymous_reporter(db, replacement_token)
     if reporter is None:
         raise RuntimeError("Unable to create anonymous reporter identity")
     return reporter, replacement_token
+
+
+def find_anonymous_reporter(
+    db: Session,
+    token: str | None,
+) -> AnonymousReporter | None:
+    token_hash = sha256(token.encode()).hexdigest() if token else None
+    return (
+        db.scalar(
+            select(AnonymousReporter).where(
+                AnonymousReporter.token_hash == token_hash,
+            )
+        )
+        if token_hash
+        else None
+    )
 
 
 def create_limited_incident(

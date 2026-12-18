@@ -12,7 +12,13 @@ from app.core.security import (
 from app.core.config import settings
 from app.db.dependencies import get_db
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, UserResponse
+from app.schemas.auth import (
+    AccessTokenResponse,
+    AnonymousReporterTokenResponse,
+    LoginRequest,
+    RegisterRequest,
+    UserResponse,
+)
 from app.models.incident import Incident
 from app.schemas.incident import IncidentResponse
 from app.models.email_verification import EmailVerification
@@ -23,12 +29,30 @@ from app.models.report_quota import ReportQuota
 from app.schemas.auth import DeleteAccountRequest, VerifyEmailRequest
 from app.core.email import send_otp_email
 from app.core.limiter import limiter
+from app.services.reporting import resolve_anonymous_reporter
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import randbelow
 
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
+
+
+@router.post(
+    "/anonymous-token",
+    response_model=AnonymousReporterTokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("20/hour")
+def issue_anonymous_reporter_token(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> AnonymousReporterTokenResponse:
+    _, reporter_token = resolve_anonymous_reporter(db, None)
+    if reporter_token is None:
+        raise RuntimeError("Unable to create anonymous reporter identity")
+    db.commit()
+    return AnonymousReporterTokenResponse(reporter_token=reporter_token)
 
 
 def set_session_cookie(response: Response, user: User) -> None:
@@ -54,6 +78,59 @@ def continue_existing_registration(user: User, password: str) -> User:
         "to continue verification."
     )
     raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def authenticate_user(db: Session, payload: LoginRequest) -> User:
+    email = str(payload.email).lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+    if not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email verification required",
+        )
+    return user
+
+
+def access_token_response(user: User) -> AccessTokenResponse:
+    return AccessTokenResponse(
+        access_token=create_access_token(user.id),
+        expires_in=settings.access_token_minutes * 60,
+        user=user,
+    )
+
+
+def verify_email_code(payload: VerifyEmailRequest, db: Session) -> User:
+    email = str(payload.email).lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    code_hash = sha256(payload.code.encode()).hexdigest()
+    verification = db.scalar(
+        select(EmailVerification)
+        .where(
+            EmailVerification.user_id == user.id,
+            EmailVerification.code_hash == code_hash,
+            EmailVerification.purpose == "email_verification",
+            EmailVerification.consumed_at.is_(None),
+        )
+        .order_by(EmailVerification.created_at.desc())
+    )
+    if verification is None:
+        raise HTTPException(status_code=400, detail="Invalid verification code")
+    if verification.expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Verification code has expired")
+
+    verification.consumed_at = datetime.now(timezone.utc)
+    user.email_verified = True
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 @router.post(
@@ -133,21 +210,32 @@ def login(
     response: Response,
     db: Session = Depends(get_db),
 ) -> User:
-    email = str(payload.email).lower()
-    user = db.scalar(select(User).where(User.email == email))
-    if user is None or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-        )
-    if not user.email_verified:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Email verification required",
-        )
-
+    user = authenticate_user(db, payload)
     set_session_cookie(response, user)
     return user
+
+
+@router.post("/token", response_model=AccessTokenResponse)
+@limiter.limit("10/minute")
+def issue_access_token(
+    request: Request,
+    payload: LoginRequest,
+    db: Session = Depends(get_db),
+) -> AccessTokenResponse:
+    return access_token_response(authenticate_user(db, payload))
+
+
+@router.post(
+    "/token/verify-email",
+    response_model=AccessTokenResponse,
+)
+@limiter.limit("5/minute")
+def verify_email_for_token(
+    request: Request,
+    payload: VerifyEmailRequest,
+    db: Session = Depends(get_db),
+) -> AccessTokenResponse:
+    return access_token_response(verify_email_code(payload, db))
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -183,31 +271,7 @@ def verify_email(
     response: Response,
     db: Session = Depends(get_db),
 ) -> User:
-    email = str(payload.email).lower()
-    user = db.scalar(select(User).where(User.email == email))
-    if user is None:
-        raise HTTPException(status_code=404, detail="Account not found")
-
-    code_hash = sha256(payload.code.encode()).hexdigest()
-    verification = db.scalar(
-        select(EmailVerification)
-        .where(
-            EmailVerification.user_id == user.id,
-            EmailVerification.code_hash == code_hash,
-            EmailVerification.purpose == "email_verification",
-            EmailVerification.consumed_at.is_(None),
-        )
-        .order_by(EmailVerification.created_at.desc())
-    )
-    if verification is None:
-        raise HTTPException(status_code=400, detail="Invalid verification code")
-    if verification.expires_at <= datetime.now(timezone.utc):
-        raise HTTPException(status_code=400, detail="Verification code has expired")
-
-    verification.consumed_at = datetime.now(timezone.utc)
-    user.email_verified = True
-    db.commit()
-    db.refresh(user)
+    user = verify_email_code(payload, db)
     set_session_cookie(response, user)
     return user
 

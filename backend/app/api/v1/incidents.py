@@ -9,6 +9,7 @@ from fastapi import (
     Cookie,
     Depends,
     File,
+    Header,
     HTTPException,
     Query,
     Request,
@@ -47,13 +48,12 @@ from app.schemas.incident import (
 from app.models.incident_media import IncidentMedia
 from app.core.config import settings
 from app.core.limiter import limiter
-from app.models.anonymous_reporter import AnonymousReporter
 from app.services.reporting import (
     DailyReportLimitReached,
     create_limited_incident,
+    find_anonymous_reporter,
     resolve_anonymous_reporter,
 )
-from hashlib import sha256
 
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -218,6 +218,10 @@ def create_incident(
     request: Request,
     response: Response,
     payload: IncidentCreate,
+    native_reporter_token: str | None = Header(
+        default=None,
+        alias="X-Anonymous-Reporter-Token",
+    ),
     anonymous_token: str | None = Cookie(
         default=None,
         alias=settings.anonymous_report_cookie_name,
@@ -228,10 +232,18 @@ def create_incident(
     anonymous_reporter = None
     replacement_token = None
     if user is None:
-        anonymous_reporter, replacement_token = resolve_anonymous_reporter(
-            db,
-            anonymous_token,
-        )
+        if native_reporter_token is not None:
+            anonymous_reporter = find_anonymous_reporter(db, native_reporter_token)
+            if anonymous_reporter is None:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Anonymous reporting session is invalid. Start a new session.",
+                )
+        else:
+            anonymous_reporter, replacement_token = resolve_anonymous_reporter(
+                db,
+                anonymous_token,
+            )
         if replacement_token is not None:
             response.set_cookie(
                 key=settings.anonymous_report_cookie_name,
@@ -264,6 +276,10 @@ def create_incident(
 def upload_incident_media(
     incident_id: UUID,
     files: list[UploadFile] = File(...),
+    native_reporter_token: str | None = Header(
+        default=None,
+        alias="X-Anonymous-Reporter-Token",
+    ),
     anonymous_token: str | None = Cookie(
         default=None,
         alias=settings.anonymous_report_cookie_name,
@@ -277,18 +293,12 @@ def upload_incident_media(
     if user is not None:
         is_reporter = incident.reporter_id == user.id
     else:
-        anonymous_hash = (
-            sha256(anonymous_token.encode()).hexdigest() if anonymous_token else None
+        token = (
+            native_reporter_token
+            if native_reporter_token is not None
+            else anonymous_token
         )
-        anonymous_reporter = (
-            db.scalar(
-                select(AnonymousReporter).where(
-                    AnonymousReporter.token_hash == anonymous_hash,
-                )
-            )
-            if anonymous_hash
-            else None
-        )
+        anonymous_reporter = find_anonymous_reporter(db, token)
         is_reporter = (
             anonymous_reporter is not None
             and incident.anonymous_reporter_id == anonymous_reporter.id

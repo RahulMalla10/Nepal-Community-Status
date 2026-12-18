@@ -1,4 +1,4 @@
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, status
 from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
@@ -9,12 +9,24 @@ from app.models.user import User
 
 def get_optional_current_user(
     access_token: str | None = Cookie(default=None),
+    authorization: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ) -> User | None:
-    if access_token is None:
+    if authorization is not None:
+        scheme, separator, credentials = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not separator or not credentials.strip():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired session",
+            )
+        token = credentials.strip()
+    else:
+        token = access_token
+
+    if token is None:
         return None
     try:
-        user_id = decode_access_token(access_token)
+        user_id = decode_access_token(token)
     except (PyJWTError, ValueError) as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
