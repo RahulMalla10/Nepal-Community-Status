@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -35,6 +36,17 @@ class UserResponse(BaseModel):
     display_name: str
     role: str
     email_verified: bool
+
+
+class AccessTokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    user: UserResponse
+
+
+class AnonymousReporterTokenResponse(BaseModel):
+    reporter_token: str
 
 
 class VerifyEmailRequest(BaseModel):
