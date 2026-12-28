@@ -1,9 +1,3 @@
-"""backfill daily quotas for existing registered reporters
-
-Revision ID: e2f6147c9a31
-Revises: d71c8a4e2f90
-Create Date: 2026-12-15 05:30:00 UTC
-"""
 
 from typing import Sequence, Union
 

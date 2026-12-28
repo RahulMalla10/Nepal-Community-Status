@@ -21,7 +21,7 @@ export default function ReportLocationPicker({
   const [locating, setLocating] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function useCurrentLocation() {
+  async function locateCurrentPosition() {
     setLocating(true);
     setMessage("");
     try {
@@ -68,7 +68,7 @@ export default function ReportLocationPicker({
           accessibilityRole="button"
           accessibilityLabel="Use current location"
           disabled={locating}
-          onPress={() => void useCurrentLocation()}
+          onPress={() => void locateCurrentPosition()}
           style={({ pressed }) => [
             styles.locationButton,
             pressed && styles.pressed,

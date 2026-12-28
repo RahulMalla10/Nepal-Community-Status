@@ -1,10 +1,3 @@
-"""allow ward number 33
-
-Revision ID: c1d9e7a4b5f6
-Revises: 66a9fd372c98
-Create Date: 2026-12-11 05:47:44 UTC
-"""
-
 from typing import Sequence, Union
 
 from alembic import op

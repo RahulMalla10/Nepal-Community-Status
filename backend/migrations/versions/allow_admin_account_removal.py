@@ -1,9 +1,3 @@
-"""preserve moderation history after admin account removal
-
-Revision ID: f3a5c9b17d20
-Revises: e2f6147c9a31
-Create Date: 2026-12-15 05:38:00 UTC
-"""
 
 from typing import Sequence, Union
 

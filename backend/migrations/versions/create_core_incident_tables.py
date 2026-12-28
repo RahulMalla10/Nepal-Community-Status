@@ -1,9 +1,3 @@
-"""create core incident tables
-
-Revision ID: ef9273ade7c6
-Revises:
-Create Date: 2026-12-10 11:10:48.728048
-"""
 
 from typing import Sequence, Union
 

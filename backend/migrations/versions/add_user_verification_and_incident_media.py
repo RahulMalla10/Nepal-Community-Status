@@ -1,9 +1,3 @@
-"""add user verification and incident media
-
-Revision ID: 66a9fd372c98
-Revises: b709f4c5f308
-Create Date: 2026-12-10 13:42:32.964395
-"""
 
 from typing import Sequence, Union
 

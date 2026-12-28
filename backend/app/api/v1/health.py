@@ -8,11 +8,9 @@ from app.db.session import engine
 
 router = APIRouter()
 
-
 @router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
-
 
 @router.get("/ready")
 def ready() -> JSONResponse:
