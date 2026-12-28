@@ -61,5 +61,6 @@ session. Application identifiers, supported OS versions, languages, and
 support/privacy URLs remain release decisions before EAS store builds.
 
 The Android development build compiles and installs on the configured emulator.
-The iOS simulator build and physical-device camera, GPS, dialer, and upload
-flows still require device verification before release.
+The iOS development build compiles, installs, and launches on the iPhone 16 Pro
+Max simulator. Physical-device camera, GPS, dialer, and upload flows still
+require device verification before release.
