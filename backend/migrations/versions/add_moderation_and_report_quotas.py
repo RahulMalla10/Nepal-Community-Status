@@ -1,10 +1,3 @@
-"""add incident moderation, audit, and reporter quotas
-
-Revision ID: d71c8a4e2f90
-Revises: c1d9e7a4b5f6
-Create Date: 2026-12-15 05:00:00 UTC
-"""
-
 from typing import Sequence, Union
 
 from alembic import op

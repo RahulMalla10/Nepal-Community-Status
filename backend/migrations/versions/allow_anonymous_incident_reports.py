@@ -1,9 +1,3 @@
-"""allow anonymous incident reports
-
-Revision ID: b709f4c5f308
-Revises: ef9273ade7c6
-Create Date: 2026-12-10 11:15:18.266380
-"""
 
 from typing import Sequence, Union
 
